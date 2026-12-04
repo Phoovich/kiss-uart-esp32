@@ -86,7 +86,7 @@
   caption: [ฮาร์ดแวร์ที่ใช้และเหตุผล],
 )
 
-#figure(image("diagrams/wiring/03_wiring.png", width: 72%), caption: [การต่อสายจริง: A GPIO17 → B GPIO4, B GPIO17 → A GPIO4, GND–GND]) <fig-wiring>
+#figure(image("diagrams/wiring/03_wiring.png", width: 66%), caption: [การต่อสายจริง: A GPIO17 → B GPIO4, B GPIO17 → A GPIO4, GND–GND]) <fig-wiring>
 
 // ============================================================
 == 3. รูปแบบ frame (KISS)
@@ -104,11 +104,28 @@
   caption: [โครงสร้าง 1 frame (ส้ม = ตัวคั่น, ฟ้า = type, เขียว = checksum) ทุก byte ระหว่าง FEND ถูก stuff],
 )
 
-- *Byte stuffing*: `C0` ใน data ส่งเป็น `DB DC` และ `DB` ใน data ส่งเป็น `DB DD` ผู้รับจึงเห็น `C0` เฉพาะตอนเริ่มหรือจบ frame เท่านั้น
-- *Type byte*: `0x00` = string, `0x10` = number (int64 big-endian 8 byte) ใช้ nibble บนซึ่งเป็น "port" ของ KISS [1]
+- *Byte stuffing*: `C0` ใน data ส่งเป็น `DB DC` และ `DB` ใน data ส่งเป็น `DB DD` ผู้รับจึงเห็น `C0` เฉพาะตอนเริ่มหรือจบ frame เท่านั้น ตัวอย่าง number frame (CRC ถูก stuff ด้วยเช่นกัน):
+  - 192 (`0xC0`, CRC `92 C0`): `C0 10 00 00 00 00 00 00 00 DB DC 92 DB DC C0`
+  - 219 (`0xDB`, CRC `31 9A`): `C0 10 00 00 00 00 00 00 00 DB DD 31 9A C0`
+- *Type byte*: `0x00` = string, `0x10` = number (int64 big-endian 8 byte) ใช้ nibble บนซึ่งเป็น "port" ของ KISS [1] (nibble ล่าง 0 = data frame) ตัวอย่าง:
+  - string `"a"`: `C0 00 61 61 88 C0` (type `00` = port 0, payload `61`, CRC `61 88`)
+  - number 12: `C0 10 00 00 00 00 00 00 00 0C 8A 00 C0` (type `10` = port 1, CRC `8A 00`)
 - *Checksum*: KISS เดิมไม่มี checksum จึงเพิ่ม CRC-16/CCITT-FALSE (poly `0x1021`, init `0xFFFF`) [8] คำนวณจาก type + payload ต่อท้ายแบบ big-endian ก่อน stuffing CRC จับ error 1 bit และ burst ไม่เกิน 16 bit ได้ทุกกรณี (การบวกเลขจับ byte สลับที่ไม่ได้) และ 16 bit ลดโอกาสหลุดจาก 1/256 เหลือ 1/65536 แลกกับ 2 byte
-- *ตัวอย่าง*: ตัวเลข 192 (`0xC0`) มี CRC = `92 C0` จึงส่งเป็น `C0 10 00 00 00 00 00 00 00 DB DC 92 DB DC C0` (byte `C0` ใน CRC ถูก stuff ด้วย)
 - *Frame เสีย*: CRC ไม่ตรง, escape ผิด, ยาวเกิน 258 byte, type ไม่รู้จัก, number ไม่ใช่ 8 byte จะถูกทิ้ง นับแยกตามสาเหตุ และพิมพ์ `[drop: <reason>]` (ตรวจ CRC ก่อนเสมอ)
+
+*ตัวอย่างคำนวณ CRC* ของ string `"a"` (ข้อมูล `00 61`): เริ่ม `crc = 0xFFFF` ทุก byte ให้ XOR เข้า byte บนของ crc แล้ววน 8 รอบ แต่ละรอบ shift ซ้ายหนึ่ง bit ถ้า bit ที่หลุดออก (MSB) เป็น 1 ให้ XOR `0x1021` (ค่าที่มี \* ใน @tab-crc)
+
+#figure(
+  table(
+    columns: (auto, auto, 1fr, auto),
+    [*byte*], [*XOR เข้า byte บน*], [*8 รอบ shift (\* = MSB เป็น 1, XOR `0x1021`)*], [*crc*],
+    [`00`], [`FFFF ^ 0000 = FFFF`], [`EFDF* CF9F* 8F1F* 0E1F* 1C3E 387C 70F8 E1F0`], [`E1F0`],
+    [`61`], [`E1F0 ^ 6100 = 80F0`], [`11C1* 2382 4704 8E08 0C31* 1862 30C4 6188`], [`6188`],
+  ),
+  caption: [ขั้นตอนคำนวณ CRC-16/CCITT-FALSE ของ `00 61`],
+) <tab-crc>
+
+ได้ CRC = `0x6188` ต่อท้ายแบบ big-endian เป็น `61 88` (ไม่มี `C0`/`DB` จึงไม่ต้อง stuff) frame จึงเป็น `C0 00 61 61 88 C0` ฝั่งรับคำนวณ CRC ของ `00 61` ซ้ำแล้วเทียบกับ `61 88` ที่ได้รับ
 
 ฝั่งผู้รับถอดรหัสทีละ byte ด้วย state machine ตาม @fig-parser ซึ่งรับ byte ที่มาไม่ครบหรือหลาย frame ติดกันได้โดยไม่ต้องรู้ความยาวล่วงหน้า
 
