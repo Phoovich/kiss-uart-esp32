@@ -415,7 +415,7 @@ th{font-weight:600;}
 <div class="arrow" style="background:#4A5566; width:56px; height:32px;"></div>
 <div class="card rise" style="--i:1; border-color:#2F6FA8;"><p class="tag">DATA</p><p class="body">เก็บ byte ลง buffer · เจอ C0 = จบ frame ส่งต่อ</p></div>
 <div class="arrow" style="background:#4A5566; width:56px; height:32px;"></div>
-<div class="card rise" style="--i:2;"><p class="tag">ESC</p><p class="body">หลัง DB: DC → C0, DD → DB แล้วกลับ DATA</p></div>
+<div class="card rise" style="--i:2;"><p class="tag">ESC</p><p class="body">เพิ่งเจอ DB (ตัว escape) รอดู byte ถัดไป: DC → เก็บ C0, DD → เก็บ DB แล้วกลับ DATA · อย่างอื่น = frame เสีย</p></div>
 <div class="arrow" style="background:#4A5566; width:56px; height:32px;"></div>
 <div class="card rise" style="--i:3; border-color:#E07A1F;"><p class="tag">DISCARD</p><p class="body">frame เสีย: ทิ้งจนถึง C0 ถัดไป แล้ว err++</p></div>
 </div>
