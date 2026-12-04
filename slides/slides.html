@@ -356,9 +356,8 @@ th{font-weight:600;}
 <div class="row" style="gap:48px; align-items:flex-start;">
 <div class="col" style="width:620px; gap:24px;">
 <p class="code" style="font-size:24px;">crc = 0xFFFF  // init<br>for b in [00, 61]:<br>&#160;&#160;crc ^= b &lt;&lt; 8<br>&#160;&#160;ทำ 8 รอบ:<br>&#160;&#160;&#160;&#160;MSB=1 → (crc&lt;&lt;1) ^ 0x1021<br>&#160;&#160;&#160;&#160;MSB=0 → crc&lt;&lt;1</p>
-<div class="col" style="gap:14px;"><div class="key2"><div class="sw" style="background:#2F6FA8;"></div><p style="font-size:26px;">byte ข้อมูลที่ XOR เข้าครึ่งบน</p></div><div class="key2"><div class="sw" style="background:#E07A1F;"></div><p style="font-size:26px;">MSB = bit ซ้ายสุดที่จะหลุดตอนเลื่อน</p></div><div class="key2"><div class="sw" style="background:#1F8A4C;"></div><p style="font-size:26px;">bit ที่ถูก XOR 1021 พลิก (bit 12, 5, 0)</p></div></div>
-<p style="font-size:28px;">ทุกครั้งที่เลื่อนซ้าย bit ซ้ายสุดหลุดออก ถ้า bit นั้นเป็น 1 ให้ “หักตัวหาร” ด้วย XOR 1021 เหมือนการหารยาว<br>จบ byte แรกได้ <b class="mono">E1F0</b></p>
-</div>
+<div class="card" style="gap:10px;"><p class="tag">ตัวหาร 0x1021 (polynomial CCITT)</p><p class="mono" style="font-size:30px;"><span style="color:#8A8F99;">1</span>&#160;000<span style="color:#1F8A4C;"><b>1</b></span>&#160;0000&#160;00<span style="color:#1F8A4C;"><b>1</b></span>0&#160;000<span style="color:#1F8A4C;"><b>1</b></span></p><p style="font-size:30px;">= x¹⁶ + <span style="color:#1F8A4C;"><b>x¹²</b></span> + <span style="color:#1F8A4C;"><b>x⁵</b></span> + <span style="color:#1F8A4C;"><b>1</b></span></p><p class="small">x¹⁶ (สีเทา) ไม่ต้องเก็บ เพราะคือ MSB ที่หลุดออกตอนเลื่อนพอดี จึงเหลือ 16 bit = 0x1021</p></div></div>
+<div class="col" style="flex:1; gap:16px;">
 <div class="steps">
 <div class="srow shead"><p class="c1">ขั้น</p><p class="c2">MSB</p><p class="c3">ค่า CRC (ฐานสอง)</p><p class="c4">ทำอะไร</p></div>
 <div class="srow"><p class="c1">XOR เข้า</p><p class="c2 mono"></p><p class="c3 mono"><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span>&#160;<span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span>&#160;1111&#160;1111</p><p class="c4">XOR byte 00 เข้าครึ่งบน</p></div>
@@ -369,7 +368,9 @@ th{font-weight:600;}
 <div class="srow"><p class="c1">รอบ 5</p><p class="c2 mono">0</p><p class="c3 mono">0001&#160;1100&#160;0011&#160;1110</p><p class="c4">เลื่อนอย่างเดียว</p></div>
 <div class="srow"><p class="c1">รอบ 6</p><p class="c2 mono">0</p><p class="c3 mono">0011&#160;1000&#160;0111&#160;1100</p><p class="c4">เลื่อนอย่างเดียว</p></div>
 <div class="srow"><p class="c1">รอบ 7</p><p class="c2 mono">0</p><p class="c3 mono">0111&#160;0000&#160;1111&#160;1000</p><p class="c4">เลื่อนอย่างเดียว</p></div>
-<div class="srow"><p class="c1">รอบ 8</p><p class="c2 mono">0</p><p class="c3 mono">1110&#160;0001&#160;1111&#160;0000</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 8</p><p class="c2 mono">0</p><p class="c3 mono">1110&#160;0001&#160;1111&#160;0000</p><p class="c4">เลื่อนอย่างเดียว = <b>E1F0</b></p></div>
+</div>
+<div class="legend"><div class="key"><div class="sw" style="background:#2F6FA8;"></div><p class="small" style="font-size:24px;">byte ที่ XOR เข้าครึ่งบน</p></div><div class="key"><div class="sw" style="background:#E07A1F;"></div><p class="small" style="font-size:24px;">MSB ที่หลุดตอนเลื่อน</p></div><div class="key"><div class="sw" style="background:#1F8A4C;"></div><p class="small" style="font-size:24px;">bit ที่ XOR 1021 พลิก</p></div></div>
 </div>
 </div>
 <div class="footer"><span>KISS-over-UART · ภูวิศ พึ่งแผ่นดิน</span><span class="pg"></span></div>
@@ -397,7 +398,7 @@ th{font-weight:600;}
 <div class="srow"><p class="c1">รอบ 5</p><p class="c2 mono"><span style="color:#E07A1F;"><b>1</b></span></p><p class="c3 mono">000<span style="color:#1F8A4C;"><b>0</b></span>&#160;1100&#160;00<span style="color:#1F8A4C;"><b>1</b></span>1&#160;000<span style="color:#1F8A4C;"><b>1</b></span></p><p class="c4">เลื่อน + XOR 1021</p></div>
 <div class="srow"><p class="c1">รอบ 6</p><p class="c2 mono">0</p><p class="c3 mono">0001&#160;1000&#160;0110&#160;0010</p><p class="c4">เลื่อนอย่างเดียว</p></div>
 <div class="srow"><p class="c1">รอบ 7</p><p class="c2 mono">0</p><p class="c3 mono">0011&#160;0000&#160;1100&#160;0100</p><p class="c4">เลื่อนอย่างเดียว</p></div>
-<div class="srow"><p class="c1">รอบ 8</p><p class="c2 mono">0</p><p class="c3 mono">0110&#160;0001&#160;1000&#160;1000</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 8</p><p class="c2 mono">0</p><p class="c3 mono">0110&#160;0001&#160;1000&#160;1000</p><p class="c4">เลื่อนอย่างเดียว = <b>6188</b></p></div>
 </div>
 </div>
 <div class="footer"><span>KISS-over-UART · ภูวิศ พึ่งแผ่นดิน</span><span class="pg"></span></div>
