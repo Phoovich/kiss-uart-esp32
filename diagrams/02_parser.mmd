@@ -1,0 +1,13 @@
+flowchart LR
+  S(( )) --> HUNT["HUNT<br/>other: ignore"]
+  HUNT -->|"FEND / clear"| DATA["DATA<br/>byte: append<br/>FEND: deliver if len>0, clear"]
+  DATA -->|"FESC"| ESC["ESC"]
+  ESC -->|"TFEND / +C0<br/>TFESC / +DB"| DATA
+  ESC -->|"FEND / drop, err++"| DATA
+  ESC -->|"other"| DISCARD["DISCARD<br/>other: ignore"]
+  DATA -->|"len > 256"| DISCARD
+  DISCARD -->|"FEND / drop, err++, clear"| DATA
+  classDef st fill:#dbeafe,stroke:#1e40af
+  classDef bad fill:#fde68a,stroke:#92400e
+  class HUNT,DATA,ESC st
+  class DISCARD bad
