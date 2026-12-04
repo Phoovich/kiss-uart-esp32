@@ -5,10 +5,12 @@
 //
 // Wire format of one frame:
 //
-//   FEND  <type>  <payload...>  FEND
+//   FEND  <type>  <payload...>  <crc hi>  <crc lo>  FEND
 //
-// where every 0xC0 inside <type> or <payload> is sent as FESC TFEND (DB DC)
-// and every 0xDB is sent as FESC TFESC (DB DD).
+// <crc> is CRC-16/CCITT-FALSE over <type> and <payload>, big-endian. Plain
+// KISS has no checksum; we add one so a byte corrupted on the wire is caught
+// instead of delivered. Every 0xC0 inside <type>, <payload> or <crc> is sent
+// as FESC TFEND (DB DC) and every 0xDB as FESC TFESC (DB DD).
 #pragma once
 
 #include <stddef.h>
@@ -21,9 +23,10 @@ constexpr uint8_t FESC = 0xDB;
 constexpr uint8_t TFEND = 0xDC;
 constexpr uint8_t TFESC = 0xDD;
 
-// Largest decoded frame (type byte + payload) the receiver accepts.
-constexpr size_t MAX_FRAME = 256;
-constexpr size_t MAX_PAYLOAD = MAX_FRAME - 1;
+constexpr size_t MAX_PAYLOAD = 255;
+constexpr size_t CRC_LEN = 2;
+// Largest decoded frame (type + payload + CRC) the receiver accepts.
+constexpr size_t MAX_FRAME = 1 + MAX_PAYLOAD + CRC_LEN;
 
 // Worst case on the wire: two FENDs plus every byte stuffed to two bytes.
 constexpr size_t MAX_ENCODED = 2 + 2 * MAX_FRAME;
@@ -33,6 +36,10 @@ constexpr size_t MAX_ENCODED = 2 + 2 * MAX_FRAME;
 constexpr uint8_t TYPE_STRING = 0x00;
 constexpr uint8_t TYPE_NUMBER = 0x10;  // payload: int64, 8 bytes, big-endian
 constexpr size_t NUMBER_LEN = 8;
+
+// CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, no final XOR.
+// crc16("123456789") == 0x29B1.
+uint16_t crc16(const uint8_t* data, size_t len, uint16_t crc = 0xFFFF);
 
 // Encodes one frame into `out`. Returns the number of bytes written, or 0 if
 // the frame does not fit in `out_cap` or the payload is longer than
@@ -47,7 +54,9 @@ enum class Drop : uint8_t {
   TooLong,      // more than MAX_FRAME decoded bytes before the closing FEND
   UnknownType,  // type byte is not TYPE_STRING or TYPE_NUMBER
   BadLength,    // number frame whose payload is not exactly 8 bytes
+  BadCrc,       // CRC does not match, or frame too short to hold one
 };
+constexpr size_t DROP_KINDS = 6;
 
 const char* drop_reason(Drop d);
 
@@ -75,11 +84,12 @@ class Decoder {
   // Valid after feed() returned Event::Frame, until the next feed().
   uint8_t type() const { return buf_[0]; }
   const uint8_t* payload() const { return buf_ + 1; }
-  size_t length() const { return len_ - 1; }
+  size_t length() const { return len_ - 1 - CRC_LEN; }
 
   Drop last_drop() const { return last_drop_; }
   uint32_t errors() const { return errors_; }
   uint32_t frames() const { return frames_; }
+  uint32_t drops(Drop d) const { return drops_[static_cast<size_t>(d)]; }
 
  private:
   enum class State : uint8_t { Hunt, Data, Esc, Discard };
@@ -96,6 +106,7 @@ class Decoder {
   bool last_was_frame_ = false;  // buf_ still holds the frame just delivered
   uint32_t errors_ = 0;
   uint32_t frames_ = 0;
+  uint32_t drops_[DROP_KINDS] = {};
 };
 
 // ---- Message helpers -------------------------------------------------------

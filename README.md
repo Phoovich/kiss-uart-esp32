@@ -35,19 +35,25 @@ Both boards plug into the same computer over USB for power and console.
 ## Frame format
 
 ```
-C0 <type> <payload...> C0      0xC0 in data -> DB DC, 0xDB in data -> DB DD
+C0 <type> <payload...> <crc hi> <crc lo> C0
+0xC0 in data -> DB DC, 0xDB in data -> DB DD   (type, payload and CRC are all stuffed)
 ```
+
+The CRC is CRC-16/CCITT-FALSE (poly `0x1021`, init `0xFFFF`) over type +
+payload, big-endian. Plain KISS has no checksum; we add one so a byte
+corrupted on the wire is dropped instead of delivered.
 
 | type | payload |
 | --- | --- |
 | `0x00` | string, 0 to 255 bytes |
 | `0x10` | number, int64, 8 bytes, big-endian |
 
-Decoded frames (type + payload) longer than 256 bytes, bad escapes, unknown
-types and numbers that are not 8 bytes are dropped and counted; the console
-prints `[drop: <reason>]`.
+Frames with a bad CRC, decoded frames (type + payload + CRC) longer than 258
+bytes, bad escapes, unknown types and numbers that are not 8 bytes are dropped
+and counted; the console prints `[drop: <reason>]` and `/stats` shows the
+count for each reason. `/bad crc|esc|type|long|len` sends one of each.
 
-Example, the number 192: `C0 10 00 00 00 00 00 00 00 DB DC C0`.
+Example, the number 192 (CRC `92 C0`): `C0 10 00 00 00 00 00 00 00 DB DC 92 DB DC C0`.
 
 ## Running
 

@@ -21,6 +21,17 @@ bool put_stuffed(uint8_t b, uint8_t* out, size_t cap, size_t* n) {
 
 }  // namespace
 
+uint16_t crc16(const uint8_t* data, size_t len, uint16_t crc) {
+  for (size_t i = 0; i < len; ++i) {
+    crc ^= static_cast<uint16_t>(data[i]) << 8;
+    for (int k = 0; k < 8; ++k) {
+      crc = (crc & 0x8000) ? static_cast<uint16_t>((crc << 1) ^ 0x1021)
+                           : static_cast<uint16_t>(crc << 1);
+    }
+  }
+  return crc;
+}
+
 size_t encode(uint8_t type, const uint8_t* payload, size_t len, uint8_t* out,
               size_t out_cap) {
   if (len > MAX_PAYLOAD) return 0;
@@ -32,6 +43,9 @@ size_t encode(uint8_t type, const uint8_t* payload, size_t len, uint8_t* out,
   for (size_t i = 0; i < len; ++i) {
     if (!put_stuffed(payload[i], out, out_cap, &n)) return 0;
   }
+  const uint16_t crc = crc16(payload, len, crc16(&type, 1));
+  if (!put_stuffed(static_cast<uint8_t>(crc >> 8), out, out_cap, &n)) return 0;
+  if (!put_stuffed(static_cast<uint8_t>(crc & 0xFF), out, out_cap, &n)) return 0;
   if (n + 1 > out_cap) return 0;
   out[n++] = FEND;
   return n;
@@ -46,6 +60,7 @@ const char* drop_reason(Drop d) {
     case Drop::TooLong: return "too long";
     case Drop::UnknownType: return "unknown type";
     case Drop::BadLength: return "bad number length";
+    case Drop::BadCrc: return "bad crc";
   }
   return "?";
 }
@@ -70,6 +85,7 @@ void Decoder::append(uint8_t b) {
 Event Decoder::drop(Drop why) {
   last_drop_ = why;
   ++errors_;
+  ++drops_[static_cast<size_t>(why)];
   len_ = 0;
   pending_ = Drop::None;
   state_ = State::Data;  // the FEND that ended this frame opens the next one
@@ -78,9 +94,15 @@ Event Decoder::drop(Drop why) {
 
 Event Decoder::finish() {
   if (len_ == 0) return Event::None;  // FEND FEND: idle fill, not an error
+  // Check the CRC first: if a byte was corrupted, the type and length checks
+  // below would be judging garbage.
+  if (len_ < 1 + CRC_LEN) return drop(Drop::BadCrc);
+  const size_t body = len_ - CRC_LEN;
+  const uint16_t got = static_cast<uint16_t>((buf_[body] << 8) | buf_[body + 1]);
+  if (crc16(buf_, body) != got) return drop(Drop::BadCrc);
   const uint8_t t = buf_[0];
   if (t != TYPE_STRING && t != TYPE_NUMBER) return drop(Drop::UnknownType);
-  if (t == TYPE_NUMBER && len_ - 1 != NUMBER_LEN) return drop(Drop::BadLength);
+  if (t == TYPE_NUMBER && body - 1 != NUMBER_LEN) return drop(Drop::BadLength);
   ++frames_;
   // Keep buf_/len_ readable for the caller; feed() clears them next time.
   state_ = State::Data;

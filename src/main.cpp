@@ -4,13 +4,14 @@
 //   Serial2 (UART2, RX=GPIO4 TX=GPIO17)  the link to the other board, 115200 8N1
 //
 // A line that is a whole decimal number is sent as a number frame (type 0x10,
-// int64 big-endian), anything else as a string frame (type 0x00).
+// int64 big-endian), anything else as a string frame (type 0x00). Every frame
+// ends with a CRC-16; a frame whose CRC does not match is dropped.
 //
 // Console commands:
 //   /reply on|off   Phase 2: answer numbers with n*n+5, strings reversed
 //   /hex on|off     print every frame sent as hex (default on)
-//   /stats          frames received and dropped
-//   /bad esc|type|long|len   send a deliberately broken frame (demo of drops)
+//   /stats          frames received and dropped, by reason
+//   /bad crc|esc|type|long|len   send a deliberately broken frame (demo of drops)
 //   /help
 #include <Arduino.h>
 
@@ -66,16 +67,28 @@ void send_raw(const uint8_t* b, size_t n) {
   if (show_hex) print_hex("tx raw", b, n);
 }
 
+// Encodes a frame with any type byte and a correct CRC, then sends it raw.
+void send_encoded_raw(uint8_t type, const uint8_t* p, size_t n) {
+  uint8_t wire[32];
+  send_raw(wire, kiss::encode(type, p, n, wire, sizeof wire));
+}
+
 void send_bad(const char* kind) {
-  if (strcmp(kind, "esc") == 0) {
+  if (strcmp(kind, "crc") == 0) {
+    // A valid "hello" frame with one bit flipped on the way: 'h' -> 'H'.
+    uint8_t wire[32];
+    const size_t n = kiss::encode_string("hello", 5, wire, sizeof wire);
+    wire[2] ^= 0x20;
+    send_raw(wire, n);
+  } else if (strcmp(kind, "esc") == 0) {
     const uint8_t f[] = {0xC0, 0x00, 'x', 0xDB, 0x41, 'y', 0xC0};
     send_raw(f, sizeof f);
   } else if (strcmp(kind, "type") == 0) {
-    const uint8_t f[] = {0xC0, 0x20, 'x', 0xC0};
-    send_raw(f, sizeof f);
+    const uint8_t p[] = {'x'};
+    send_encoded_raw(0x20, p, sizeof p);
   } else if (strcmp(kind, "len") == 0) {
-    const uint8_t f[] = {0xC0, 0x10, 0x00, 0x01, 0xC0};  // number, 2 bytes
-    send_raw(f, sizeof f);
+    const uint8_t p[] = {0x00, 0x01};  // number frame with 2 bytes, not 8
+    send_encoded_raw(kiss::TYPE_NUMBER, p, sizeof p);
   } else if (strcmp(kind, "long") == 0) {
     Serial2.write(kiss::FEND);
     Serial2.write(kiss::TYPE_STRING);
@@ -84,7 +97,7 @@ void send_bad(const char* kind) {
     Serial.printf("[tx raw] C0 00 + %u x 'L' + C0\n",
                   static_cast<unsigned>(kiss::MAX_FRAME + 10));
   } else {
-    Serial.println("usage: /bad esc|type|long|len");
+    Serial.println("usage: /bad crc|esc|type|long|len");
   }
 }
 
@@ -93,7 +106,7 @@ void print_help() {
   Serial.println("  /reply on|off  answer numbers with n*n+5, strings reversed");
   Serial.println("  /hex on|off    show sent frames as hex");
   Serial.println("  /stats         counters");
-  Serial.println("  /bad esc|type|long|len  send a broken frame");
+  Serial.println("  /bad crc|esc|type|long|len  send a broken frame");
 }
 
 bool on_off(const char* arg, bool* flag, const char* name) {
@@ -108,9 +121,12 @@ void handle_command(const char* cmd) {
   if (strncmp(cmd, "/reply ", 7) == 0 && on_off(cmd + 7, &reply_mode, "reply")) return;
   if (strncmp(cmd, "/hex ", 5) == 0 && on_off(cmd + 5, &show_hex, "hex")) return;
   if (strcmp(cmd, "/stats") == 0) {
-    Serial.printf("[stats] sent=%u received=%u dropped=%u\n", static_cast<unsigned>(sent),
-                  static_cast<unsigned>(decoder.frames()),
-                  static_cast<unsigned>(decoder.errors()));
+    auto n = [](kiss::Drop d) { return static_cast<unsigned>(decoder.drops(d)); };
+    Serial.printf("[stats] sent=%u received=%u dropped=%u (crc=%u esc=%u long=%u type=%u len=%u)\n",
+                  static_cast<unsigned>(sent), static_cast<unsigned>(decoder.frames()),
+                  static_cast<unsigned>(decoder.errors()), n(kiss::Drop::BadCrc),
+                  n(kiss::Drop::BadEscape), n(kiss::Drop::TooLong),
+                  n(kiss::Drop::UnknownType), n(kiss::Drop::BadLength));
     return;
   }
   if (strncmp(cmd, "/bad ", 5) == 0) {

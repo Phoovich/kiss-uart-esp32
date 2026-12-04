@@ -20,12 +20,86 @@ static Event feed_all(Decoder& d, const uint8_t* b, size_t n, int* frames = null
   return last;
 }
 
+static void feed_stuffed(Decoder& d, uint8_t b) {
+  if (b == FEND) { d.feed(FESC); d.feed(TFEND); }
+  else if (b == FESC) { d.feed(FESC); d.feed(TFESC); }
+  else d.feed(b);
+}
+
+// Feeds FEND <body> <CRC of body> FEND without going through encode(), so
+// bodies longer than MAX_PAYLOAD or with any type byte can be built.
+// Returns the event of the closing FEND.
+static Event feed_body(Decoder& d, const uint8_t* body, size_t n) {
+  d.feed(FEND);
+  for (size_t i = 0; i < n; ++i) feed_stuffed(d, body[i]);
+  const uint16_t crc = crc16(body, n);
+  feed_stuffed(d, static_cast<uint8_t>(crc >> 8));
+  feed_stuffed(d, static_cast<uint8_t>(crc & 0xFF));
+  return d.feed(FEND);
+}
+
+// ---- CRC -------------------------------------------------------------------
+
+void test_crc16_check_value() {
+  const uint8_t s[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+  TEST_ASSERT_EQUAL_HEX16(0x29B1, crc16(s, sizeof s));
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, crc16(s, 0));
+}
+
+void test_corrupted_byte_is_dropped_as_bad_crc_and_recovers() {
+  uint8_t wire[MAX_ENCODED];
+  size_t n = encode_string("hello", 5, wire, sizeof wire);
+  wire[2] ^= 0x20;  // 'h' -> 'H' on the wire
+  Decoder d;
+  TEST_ASSERT_EQUAL(Event::Dropped, feed_all(d, wire, n));
+  TEST_ASSERT_EQUAL(Drop::BadCrc, d.last_drop());
+  TEST_ASSERT_EQUAL_UINT32(1, d.drops(Drop::BadCrc));
+
+  n = encode_string("ok", 2, wire, sizeof wire);
+  TEST_ASSERT_EQUAL(Event::Frame, feed_all(d, wire + 1, n - 1));
+  TEST_ASSERT_EQUAL_UINT(2, d.length());
+  TEST_ASSERT_EQUAL_MEMORY("ok", d.payload(), 2);
+}
+
+void test_every_single_bit_flip_is_caught() {
+  // Flip each bit of type + payload + CRC in turn; CRC-16 catches all of them.
+  const uint8_t payload[] = {'K', 'I', 'S', 'S', 0xC0, 0xDB, 0x00, 0xFF};
+  uint8_t body[1 + sizeof payload + CRC_LEN];
+  body[0] = TYPE_STRING;
+  memcpy(body + 1, payload, sizeof payload);
+  const uint16_t crc = crc16(body, 1 + sizeof payload);
+  body[1 + sizeof payload] = static_cast<uint8_t>(crc >> 8);
+  body[2 + sizeof payload] = static_cast<uint8_t>(crc & 0xFF);
+
+  Decoder d;
+  for (size_t i = 0; i < sizeof body; ++i) {
+    for (int bit = 0; bit < 8; ++bit) {
+      d.feed(FEND);
+      for (size_t k = 0; k < sizeof body; ++k) {
+        feed_stuffed(d, k == i ? static_cast<uint8_t>(body[k] ^ (1u << bit)) : body[k]);
+      }
+      TEST_ASSERT_EQUAL(Event::Dropped, d.feed(FEND));
+      TEST_ASSERT_EQUAL(Drop::BadCrc, d.last_drop());
+    }
+  }
+  TEST_ASSERT_EQUAL_UINT32(sizeof body * 8, d.drops(Drop::BadCrc));
+  TEST_ASSERT_EQUAL_UINT32(0, d.frames());
+}
+
+void test_frame_too_short_for_crc_is_dropped() {
+  const uint8_t wire[] = {0xC0, 0x00, 'x', 0xC0};  // pre-CRC format
+  Decoder d;
+  TEST_ASSERT_EQUAL(Event::Dropped, feed_all(d, wire, sizeof wire));
+  TEST_ASSERT_EQUAL(Drop::BadCrc, d.last_drop());
+}
+
 // ---- Encoder ---------------------------------------------------------------
 
 // The worked example from the abstract: 192 as a number frame.
 void test_encode_number_192_matches_abstract() {
-  const uint8_t expect[] = {0xC0, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
-                            0x00, 0x00, 0xDB, 0xDC, 0xC0};
+  // CRC is 0x92C0, so its low byte is stuffed as well.
+  const uint8_t expect[] = {0xC0, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                            0x00, 0xDB, 0xDC, 0x92, 0xDB, 0xDC, 0xC0};
   uint8_t out[MAX_ENCODED];
   size_t n = encode_number(192, out, sizeof out);
   TEST_ASSERT_EQUAL_UINT(sizeof expect, n);
@@ -33,7 +107,7 @@ void test_encode_number_192_matches_abstract() {
 }
 
 void test_encode_string_plain() {
-  const uint8_t expect[] = {0xC0, 0x00, 'h', 'i', 0xC0};
+  const uint8_t expect[] = {0xC0, 0x00, 'h', 'i', 0xB3, 0x90, 0xC0};
   uint8_t out[16];
   size_t n = encode_string("hi", 2, out, sizeof out);
   TEST_ASSERT_EQUAL_UINT(sizeof expect, n);
@@ -42,7 +116,8 @@ void test_encode_string_plain() {
 
 void test_encode_stuffs_fend_and_fesc() {
   const uint8_t payload[] = {0xC0, 0xDB, 0xDC, 0xDD};
-  const uint8_t expect[] = {0xC0, 0x00, 0xDB, 0xDC, 0xDB, 0xDD, 0xDC, 0xDD, 0xC0};
+  const uint8_t expect[] = {0xC0, 0x00, 0xDB, 0xDC, 0xDB, 0xDD,
+                            0xDC, 0xDD, 0x7D, 0x57, 0xC0};
   uint8_t out[16];
   size_t n = encode(TYPE_STRING, payload, sizeof payload, out, sizeof out);
   TEST_ASSERT_EQUAL_UINT(sizeof expect, n);
@@ -50,10 +125,10 @@ void test_encode_stuffs_fend_and_fesc() {
 }
 
 void test_encode_empty_string() {
-  const uint8_t expect[] = {0xC0, 0x00, 0xC0};
+  const uint8_t expect[] = {0xC0, 0x00, 0xE1, 0xF0, 0xC0};
   uint8_t out[8];
   size_t n = encode_string("", 0, out, sizeof out);
-  TEST_ASSERT_EQUAL_UINT(3, n);
+  TEST_ASSERT_EQUAL_UINT(5, n);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expect, out, n);
 }
 
@@ -65,18 +140,18 @@ void test_encode_rejects_too_long_payload() {
 }
 
 void test_encode_rejects_small_buffer() {
-  const uint8_t payload[] = {0xC0};  // needs 5 bytes: C0 00 DB DC C0
-  uint8_t out[5];
-  TEST_ASSERT_EQUAL_UINT(0, encode(TYPE_STRING, payload, 1, out, 4));
-  TEST_ASSERT_EQUAL_UINT(5, encode(TYPE_STRING, payload, 1, out, 5));
+  const uint8_t payload[] = {0xC0};  // needs 7 bytes: C0 00 DB DC C4 43 C0
+  uint8_t out[7];
+  TEST_ASSERT_EQUAL_UINT(0, encode(TYPE_STRING, payload, 1, out, 6));
+  TEST_ASSERT_EQUAL_UINT(7, encode(TYPE_STRING, payload, 1, out, 7));
 }
 
 void test_worst_case_fits_max_encoded() {
   static uint8_t payload[MAX_PAYLOAD];
   memset(payload, 0xC0, sizeof payload);
   static uint8_t out[MAX_ENCODED];
-  // Type 0x00 is not stuffed, so this is one byte under the bound.
-  TEST_ASSERT_EQUAL_UINT(MAX_ENCODED - 1,
+  // Type 0x00 and this CRC are not stuffed, so this is 3 bytes under the bound.
+  TEST_ASSERT_EQUAL_UINT(MAX_ENCODED - 3,
                          encode(TYPE_STRING, payload, sizeof payload, out, sizeof out));
 }
 
@@ -119,13 +194,16 @@ void test_roundtrip_numbers() {
 }
 
 void test_back_to_back_frames_share_fend() {
-  // C0 00 'a' C0 00 'b' C0: the middle FEND closes one frame and opens the next.
-  const uint8_t wire[] = {0xC0, 0x00, 'a', 0xC0, 0x00, 'b', 0xC0};
+  // C0 00 'a' crc C0 00 'b' crc C0: the middle FEND closes one frame and
+  // opens the next.
+  uint8_t wire[32];
+  size_t n = encode_string("a", 1, wire, sizeof wire);
+  n += encode_string("b", 1, wire + n - 1, sizeof wire - n) - 1;
   Decoder d;
   int frames = 0;
   char got[3] = {0};
-  for (uint8_t b : wire) {
-    if (d.feed(b) == Event::Frame) got[frames++] = static_cast<char>(d.payload()[0]);
+  for (size_t i = 0; i < n; ++i) {
+    if (d.feed(wire[i]) == Event::Frame) got[frames++] = static_cast<char>(d.payload()[0]);
   }
   TEST_ASSERT_EQUAL_INT(2, frames);
   TEST_ASSERT_EQUAL_STRING("ab", got);
@@ -153,10 +231,11 @@ void test_many_frames_streamed() {
 // ---- Decoder edge cases ----------------------------------------------------
 
 void test_garbage_before_first_fend_is_ignored() {
-  const uint8_t wire[] = {'x', 0xDB, 0x00, 0x42, 0xC0, 0x00, 'o', 'k', 0xC0};
+  uint8_t wire[32] = {'x', 0xDB, 0x00, 0x42};
+  size_t n = 4 + encode_string("ok", 2, wire + 4, sizeof wire - 4);
   Decoder d;
   int frames = 0;
-  feed_all(d, wire, sizeof wire, &frames);
+  feed_all(d, wire, n, &frames);
   TEST_ASSERT_EQUAL_INT(1, frames);
   TEST_ASSERT_EQUAL_UINT(2, d.length());
   TEST_ASSERT_EQUAL_UINT32(0, d.errors());
@@ -173,33 +252,37 @@ void test_empty_frames_are_idle_not_errors() {
 
 void test_bad_escape_then_data_drops_at_fend() {
   // DB 41 is not a valid escape: discard until FEND, then the next frame works.
-  const uint8_t wire[] = {0xC0, 0x00, 'a', 0xDB, 0x41, 'z', 0xC0, 0x00, 'b', 0xC0};
+  uint8_t wire[32] = {0xC0, 0x00, 'a', 0xDB, 0x41, 'z'};
+  size_t n = 6 + encode_string("b", 1, wire + 6, sizeof wire - 6);
   Decoder d;
-  Event e[sizeof wire];
-  for (size_t i = 0; i < sizeof wire; ++i) e[i] = d.feed(wire[i]);
+  Event e[32];
+  for (size_t i = 0; i < n; ++i) e[i] = d.feed(wire[i]);
   TEST_ASSERT_EQUAL(Event::Dropped, e[6]);
   TEST_ASSERT_EQUAL(Drop::BadEscape, d.last_drop());
-  TEST_ASSERT_EQUAL(Event::Frame, e[9]);
+  TEST_ASSERT_EQUAL(Event::Frame, e[n - 1]);
   TEST_ASSERT_EQUAL_UINT8('b', d.payload()[0]);
   TEST_ASSERT_EQUAL_UINT32(1, d.errors());
 }
 
 void test_fesc_then_fend_drops_and_opens_next_frame() {
-  const uint8_t wire[] = {0xC0, 0x00, 'a', 0xDB, 0xC0, 0x00, 'b', 0xC0};
+  // The FEND at index 4 both ends the bad frame and opens the next one.
+  uint8_t wire[32] = {0xC0, 0x00, 'a', 0xDB};
+  size_t n = 4 + encode_string("b", 1, wire + 4, sizeof wire - 4);
   Decoder d;
-  Event e[sizeof wire];
-  for (size_t i = 0; i < sizeof wire; ++i) e[i] = d.feed(wire[i]);
+  Event e[32];
+  for (size_t i = 0; i < n; ++i) e[i] = d.feed(wire[i]);
   TEST_ASSERT_EQUAL(Event::Dropped, e[4]);
   TEST_ASSERT_EQUAL(Drop::BadEscape, d.last_drop());
-  TEST_ASSERT_EQUAL(Event::Frame, e[7]);
+  TEST_ASSERT_EQUAL(Event::Frame, e[n - 1]);
   TEST_ASSERT_EQUAL_UINT8('b', d.payload()[0]);
 }
 
+// type + payload_len x 'x', with a correct CRC.
 static Event feed_raw_frame(Decoder& d, uint8_t type, size_t payload_len) {
-  d.feed(FEND);
-  d.feed(type);
-  for (size_t i = 0; i < payload_len; ++i) d.feed('x');
-  return d.feed(FEND);
+  static uint8_t body[MAX_FRAME + 8];
+  body[0] = type;
+  memset(body + 1, 'x', payload_len);
+  return feed_body(d, body, 1 + payload_len);
 }
 
 void test_exactly_max_frame_is_accepted() {
@@ -213,9 +296,9 @@ void test_too_long_frame_is_dropped_and_recovers() {
   TEST_ASSERT_EQUAL(Event::Dropped, feed_raw_frame(d, TYPE_STRING, MAX_PAYLOAD + 1));
   TEST_ASSERT_EQUAL(Drop::TooLong, d.last_drop());
   // The FEND that ended the long frame opened a new one.
-  d.feed(TYPE_STRING);
-  d.feed('k');
-  TEST_ASSERT_EQUAL(Event::Frame, d.feed(FEND));
+  uint8_t wire[16];
+  size_t n = encode_string("k", 1, wire, sizeof wire);
+  TEST_ASSERT_EQUAL(Event::Frame, feed_all(d, wire + 1, n - 1));
   TEST_ASSERT_EQUAL_UINT(1, d.length());
 }
 
@@ -223,9 +306,9 @@ void test_too_long_via_escaped_byte() {
   Decoder d;
   d.feed(FEND);
   d.feed(TYPE_STRING);
-  for (size_t i = 0; i < MAX_PAYLOAD; ++i) d.feed('x');
+  for (size_t i = 0; i < MAX_FRAME - 1; ++i) d.feed('x');
   d.feed(FESC);
-  d.feed(TFEND);  // the 257th decoded byte
+  d.feed(TFEND);  // decoded byte MAX_FRAME + 1
   TEST_ASSERT_EQUAL(Event::Dropped, d.feed(FEND));
   TEST_ASSERT_EQUAL(Drop::TooLong, d.last_drop());
 }
@@ -252,6 +335,7 @@ void test_drop_reason_strings() {
   TEST_ASSERT_EQUAL_STRING("bad escape", drop_reason(Drop::BadEscape));
   TEST_ASSERT_EQUAL_STRING("too long", drop_reason(Drop::TooLong));
   TEST_ASSERT_EQUAL_STRING("unknown type", drop_reason(Drop::UnknownType));
+  TEST_ASSERT_EQUAL_STRING("bad crc", drop_reason(Drop::BadCrc));
 }
 
 // ---- parse_int64 -----------------------------------------------------------
@@ -318,6 +402,10 @@ void test_reverse_invalid_utf8_is_bytewise() {
 
 int main(int, char**) {
   UNITY_BEGIN();
+  RUN_TEST(test_crc16_check_value);
+  RUN_TEST(test_corrupted_byte_is_dropped_as_bad_crc_and_recovers);
+  RUN_TEST(test_every_single_bit_flip_is_caught);
+  RUN_TEST(test_frame_too_short_for_crc_is_dropped);
   RUN_TEST(test_encode_number_192_matches_abstract);
   RUN_TEST(test_encode_string_plain);
   RUN_TEST(test_encode_stuffs_fend_and_fesc);
