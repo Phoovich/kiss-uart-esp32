@@ -253,7 +253,7 @@ th{font-weight:600;}
 <h2>ระบบต่อสายจริง มี input มี output และตอบสนองโลกภายนอก</h2>
 </div>
 <div class="row" style="flex:1;">
-<div class="card rise" style="--i:0;"><p class="tag">ระบบจริงที่ต่อสาย</p><p class="body">ESP32-WROOM-32D สองบอร์ด ต่อกันด้วยสาย DuPont 3 เส้น: TX↔RX ไขว้กัน + GND ร่วม</p></div>
+<div class="card rise" style="--i:0;"><p class="tag">ระบบจริงที่ต่อสาย</p><p class="body">ESP32-WROOM-32D สองบอร์ด ต่อกันด้วยสายจัมเปอร์ 3 เส้น: TX↔RX ไขว้กัน + GND ร่วม</p></div>
 <div class="card rise" style="--i:1;"><p class="tag">Input</p><p class="body">พิมพ์ข้อความหรือตัวเลขใน console (USB) และ byte ที่วิ่งเข้าขา RX2 จากอีกบอร์ด</p></div>
 <div class="card rise" style="--i:2;"><p class="tag">Output</p><p class="body">frame KISS ออกทางขา TX2 และผลที่ถอดได้แสดงบนหน้าจอ console ของอีกฝั่ง</p></div>
 <div class="card rise" style="--i:3;"><p class="tag">Interrupt</p><p class="body">UART RX interrupt ปลุก callback <span class="mono">on_link_rx()</span> ทันทีที่ byte มาถึง (หน้า 8)</p></div>
