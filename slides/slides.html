@@ -486,29 +486,6 @@ th{font-weight:600;}
 
 </section>
 
-<section id="demo" class="slide alt">
-<div class="head">
-<p class="eyebrow">LIVE DEMO · ประมาณ 3 นาที</p>
-<h2>สคริปต์สาธิตสด</h2>
-</div>
-<div class="row" style="gap:56px;">
-<div class="col" style="flex:1; gap:22px;">
-<div class="step"><p class="n">1</p><p class="t">ชี้สาย 3 เส้นบนบอร์ดจริง เปิด monitor ของ A และ B คู่กันบนจอ</p></div>
-<div class="step"><p class="n">2</p><p class="t">A พิมพ์ <span class="mono">hello</span> → B ขึ้น <span class="mono">[rx str] hello</span></p></div>
-<div class="step"><p class="n">3</p><p class="t">B พิมพ์ <span class="mono">192</span> → ชี้ <span class="mono">DB DC</span> ในบรรทัด <span class="mono">[tx …]</span> แล้ว A ขึ้น <span class="mono">[rx num] 192</span> · ต่อด้วย <span class="mono">219</span> → ชี้ <span class="mono">DB DD</span></p></div>
-<div class="step"><p class="n">4</p><p class="t">B พิมพ์ <span class="mono">/reply on</span> (บอร์ดเดียวเท่านั้น)</p></div>
-</div>
-<div class="col" style="flex:1; gap:22px;">
-<div class="step"><p class="n">5</p><p class="t">A พิมพ์ <span class="mono">12</span> → ได้ <span class="mono">149</span> กลับมา · พิมพ์ <span class="mono">abc</span> → ได้ <span class="mono">cba</span></p></div>
-<div class="step"><p class="n">6</p><p class="t">A พิมพ์ <span class="mono">/bad crc</span> (hello ที่พลิก 1 bit) → B ขึ้น <span class="mono">[drop: bad crc]</span> แล้วส่งต่อได้ปกติ</p></div>
-<div class="step"><p class="n">7</p><p class="t">ดึงสาย A→B ออก ส่งแล้วไม่ถึง เสียบกลับ ใช้ได้ทันที</p></div>
-<div class="step"><p class="n">8</p><p class="t"><span class="mono">/stats</span> ทั้งสองฝั่ง ดู dropped แยกตามสาเหตุ</p></div>
-</div>
-</div>
-<div class="footer"><span>KISS-over-UART · ภูวิศ พึ่งแผ่นดิน</span><span class="pg"></span></div>
-
-</section>
-
 <section id="summary" class="slide dark">
 <div class="head">
 <p class="eyebrow">สรุป</p>
