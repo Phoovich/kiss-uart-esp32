@@ -93,20 +93,22 @@
 
 #let fe(body) = table.cell(fill: rgb("#ffe6cc"), body)
 #let ty(body) = table.cell(fill: rgb("#dbe8ff"), body)
+#let cr(body) = table.cell(fill: rgb("#dcfce7"), body)
 #figure(
   table(
-    columns: (auto, auto, 1fr, auto),
+    columns: (auto, auto, 1fr, auto, auto),
     align: center,
     fill: none,
-    fe[`C0` (FEND)], ty[type 1 byte], [payload 0–255 byte (stuffed)], fe[`C0` (FEND)],
+    fe[`C0` (FEND)], ty[type 1 byte], [payload 0–255 byte], cr[CRC-16 2 byte], fe[`C0` (FEND)],
   ),
-  caption: [โครงสร้าง 1 frame (ส้ม = ตัวคั่น, ฟ้า = type)],
+  caption: [โครงสร้าง 1 frame (ส้ม = ตัวคั่น, ฟ้า = type, เขียว = checksum) ทุก byte ระหว่าง FEND ถูก stuff],
 )
 
 - *Byte stuffing*: `C0` ใน data ส่งเป็น `DB DC` และ `DB` ใน data ส่งเป็น `DB DD` ผู้รับจึงเห็น `C0` เฉพาะตอนเริ่มหรือจบ frame เท่านั้น
 - *Type byte*: `0x00` = string, `0x10` = number (int64 big-endian 8 byte) ใช้ nibble บนซึ่งเป็น "port" ของ KISS [1]
-- *ตัวอย่าง*: ตัวเลข 192 (`0xC0`) ส่งเป็น `C0 10 00 00 00 00 00 00 00 DB DC C0`
-- *Frame เสีย*: escape ผิด, ยาวเกิน 256 byte, type ไม่รู้จัก, number ไม่ใช่ 8 byte จะถูกทิ้ง นับ `err++` และพิมพ์ `[drop: <reason>]` เพราะ KISS ไม่มี checksum การทิ้งจึงปลอดภัยกว่าการส่งข้อมูลผิดต่อ
+- *Checksum*: KISS เดิมไม่มี checksum จึงเพิ่ม CRC-16/CCITT-FALSE (poly `0x1021`, init `0xFFFF`) [8] คำนวณจาก type + payload ต่อท้ายแบบ big-endian ก่อน stuffing CRC จับ error 1 bit และ burst ไม่เกิน 16 bit ได้ทุกกรณี (การบวกเลขจับ byte สลับที่ไม่ได้) และ 16 bit ลดโอกาสหลุดจาก 1/256 เหลือ 1/65536 แลกกับ 2 byte
+- *ตัวอย่าง*: ตัวเลข 192 (`0xC0`) มี CRC = `92 C0` จึงส่งเป็น `C0 10 00 00 00 00 00 00 00 DB DC 92 DB DC C0` (byte `C0` ใน CRC ถูก stuff ด้วย)
+- *Frame เสีย*: CRC ไม่ตรง, escape ผิด, ยาวเกิน 258 byte, type ไม่รู้จัก, number ไม่ใช่ 8 byte จะถูกทิ้ง นับแยกตามสาเหตุ และพิมพ์ `[drop: <reason>]` (ตรวจ CRC ก่อนเสมอ)
 
 ฝั่งผู้รับถอดรหัสทีละ byte ด้วย state machine ตาม @fig-parser ซึ่งรับ byte ที่มาไม่ครบหรือหลาย frame ติดกันได้โดยไม่ต้องรู้ความยาวล่วงหน้า
 
@@ -142,7 +144,7 @@ void on_link_rx() {  // runs in the UART event task, woken by the RX interrupt
 
 - `poll_console()` เก็บตัวอักษรจาก USB จนเจอ Enter ถ้าทั้งบรรทัดเป็นเลขฐานสิบที่อยู่ในช่วง int64 จะส่งเป็น number frame ไม่อย่างนั้นส่งเป็น string frame
 - `on_frame()` พิมพ์ `[rx num]` หรือ `[rx str]` ถ้าเปิด `/reply on` จะคำนวณ $n^2 + 5$ (ถ้า overflow ตอบ `"overflow"`) หรือกลับสตริงทีละตัวอักษร UTF-8 แล้วส่งกลับ
-- คำสั่ง console: `/reply on|off`, `/hex on|off` (แสดง frame ที่ส่งเป็น hex), `/stats` (sent / received / dropped), `/bad esc|type|long|len` (ส่ง frame เสียโดยตั้งใจเพื่อสาธิตการ drop)
+- คำสั่ง console: `/reply on|off`, `/hex on|off` (แสดง frame ที่ส่งเป็น hex), `/stats` (sent / received / dropped แยกสาเหตุ), `/bad crc|esc|type|long|len` (ส่ง frame เสียโดยตั้งใจเพื่อสาธิตการ drop เช่น `/bad crc` ส่ง `hello` ที่พลิก 1 bit ให้ `h` เป็น `H`)
 
 // ============================================================
 == 5. การตอบข้อกำหนดของรายวิชา
@@ -182,11 +184,11 @@ void on_link_rx() {  // runs in the UART event task, woken by the RX interrupt
     columns: (auto, 1fr, auto),
     [*การทดสอบ*], [*ผลที่ได้*], [*สถานะ*],
     [Phase 1: string ทั้งสองทาง], [ข้อความที่พิมพ์ที่ A ขึ้นที่ B เป็น `[rx str]` และกลับทางได้], [ผ่าน],
-    [Phase 1: number ทั้งสองทาง], [A→B `192` ขึ้นเป็น `[rx num] 192` (frame มี `DB DC` ตามที่คำนวณ), B→A `-7` ขึ้นเป็น `[rx num] -7`], [ผ่าน],
+    [Phase 1: number ทั้งสองทาง], [A→B `192` ขึ้นเป็น `[rx num] 192` (frame ตรงกับที่คำนวณ), B→A `-7` ขึ้นเป็น `[rx num] -7`], [ผ่าน],
     [Phase 2: number], [เปิด `/reply on` ที่บอร์ดหนึ่ง ส่ง `12` ได้คำตอบ `149` ($12^2 + 5$)], [ผ่าน],
     [Phase 2: string], [ส่ง `abc` ได้คำตอบ `cba`, ส่ง `สวัสดี` (UTF-8 18 byte) ได้คำตอบกลับด้านทีละตัวอักษร], [ผ่าน],
-    [Frame ปกติ / frame เสีย], [`/stats` ของ A: `received=5 dropped=0` และ `/bad esc`, `/bad long` (268 byte, ยาวกว่า FIFO) ถูก B ทิ้งเป็น `[drop: bad escape]`, `[drop: too long]` แล้วรับ frame ต่อไปได้ปกติ], [ผ่าน],
-    [Unit test (`pio test -e native`)], [27 test cases ของ `lib/kiss`: round-trip ทุกค่า byte 0–255, stuffing, frame ติดกัน, ขยะก่อน FEND, frame ยาวพอดี/เกิน, frame เสียทุกแบบ, $n^2+5$ และ overflow, กลับสตริง UTF-8], [27/27 ผ่าน],
+    [Frame เสีย / CRC], [`/bad crc|esc|type|len|long` (long = 268 byte, ยาวกว่า FIFO) ถูก B ทิ้งด้วยเหตุผลที่ถูกต้องทุกแบบ แล้วรับ frame ต่อไปได้ปกติ, frame ปกติ `dropped=0`], [ผ่าน],
+    [Unit test (`pio test -e native`)], [31 test cases ของ `lib/kiss`: CRC ตรงค่าอ้างอิง (`0x29B1`), พลิกทุก bit ใน frame ทีละ bit ต้องถูกจับได้, round-trip ทุกค่า byte, stuffing, frame ติดกัน, frame ยาวพอดี/เกิน, frame เสียทุกแบบ, $n^2+5$, กลับสตริง UTF-8], [31/31 ผ่าน],
     [CI (GitHub Actions)], [ทุก push รัน unit test และ build firmware env `a` และ `b`], [ผ่าน],
   ),
   caption: [ผลการทดสอบบนบอร์ดจริงและบน laptop],
@@ -195,7 +197,7 @@ void on_link_rx() {  // runs in the UART event task, woken by the RX interrupt
 // ============================================================
 == 8. สรุป
 
-ลิงก์ KISS-over-UART ระหว่าง ESP32 สองบอร์ดทำงานครบทั้ง Phase 1 และ Phase 2 บนฮาร์ดแวร์จริง โดย codec ผ่าน unit test 27 กรณีบน laptop และการรับข้อมูลทำงานแบบ interrupt-driven ผ่าน `Serial2.onReceive()` สิ่งที่ปรับปรุงต่อได้คือเพิ่ม checksum (เช่น CRC-16) ต่อท้าย frame เพราะ KISS เองไม่ตรวจความถูกต้องของข้อมูล
+ลิงก์ KISS-over-UART ระหว่าง ESP32 สองบอร์ดทำงานครบทั้ง Phase 1 และ Phase 2 บนฮาร์ดแวร์จริง โดยทุก frame มี CRC-16 ตรวจความถูกต้อง (ส่วนที่ KISS เดิมไม่มี) codec ผ่าน unit test 31 กรณีบน laptop และการรับข้อมูลทำงานแบบ interrupt-driven ผ่าน `Serial2.onReceive()`
 
 // ============================================================
 == อ้างอิง
@@ -208,4 +210,5 @@ void on_link_rx() {  // runs in the UART event task, woken by the RX interrupt
 [4] Espressif Systems, _ESP32-DevKitC V4 User Guide_. https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html \
 [5] Espressif Systems, _Arduino-ESP32: Serial (UART)_. https://docs.espressif.com/projects/arduino-esp32/en/latest/api/serial.html \
 [6] Espressif Systems, _ESP-IDF Programming Guide: UART_. https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/uart.html \
-[7] PlatformIO, _Unit Testing_. https://docs.platformio.org/en/latest/advanced/unit-testing/index.html
+[7] PlatformIO, _Unit Testing_. https://docs.platformio.org/en/latest/advanced/unit-testing/index.html \
+[8] G. Cook, _Catalogue of Parametrised CRC Algorithms_. https://reveng.sourceforge.io/crc-catalogue/16.htm
