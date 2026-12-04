@@ -55,7 +55,7 @@
     columns: (auto, 1fr, 1fr),
     [*หัวข้อ*], [*ที่เลือก*], [*เหตุผล*],
     [บอร์ด], [2× ESP32-DevKitC 38 ขา (WROOM-32D, CP2102) [3, 4]],
-      [UART0 ใช้กับ USB console เหลือ UART2 (GPIO16/17) ว่างสำหรับลิงก์],
+      [UART0 ใช้กับ USB console เหลือ UART2 ว่างสำหรับลิงก์ (TX=GPIO17, RX ย้ายจาก GPIO16 มา GPIO4 เพราะ GPIO16 ของบอร์ดหนึ่งเสีย)],
     [การต่อสาย], [ตาม @fig-block, `Serial2` 115200 8N1 [5]],
       [TX ต้องเข้า RX อีกฝั่ง, GND ร่วมเป็นแรงดันอ้างอิง],
     [อุปกรณ์], [2× สาย micro-USB แบบ data, logic analyzer 8 ch 24 MHz (แถมสาย DuPont เมีย–เมีย 10 เส้น)],

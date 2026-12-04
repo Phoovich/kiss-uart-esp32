@@ -1,7 +1,7 @@
 // KISS-over-UART link between two ESP32-DevKitC boards.
 //
 //   Serial  (UART0, USB)        console: type a line, press Enter
-//   Serial2 (UART2, GPIO16/17)  the link to the other board, 115200 8N1
+//   Serial2 (UART2, RX=GPIO4 TX=GPIO17)  the link to the other board, 115200 8N1
 //
 // A line that is a whole decimal number is sent as a number frame (type 0x10,
 // int64 big-endian), anything else as a string frame (type 0x00).
@@ -22,7 +22,7 @@
 
 namespace {
 
-constexpr int LINK_RX = 16;  // RX2, wired to the other board's TX2
+constexpr int LINK_RX = 4;   // RX2 (remapped from GPIO16, which reads stuck low on one board), wired to the other board's TX2
 constexpr int LINK_TX = 17;  // TX2, wired to the other board's RX2
 constexpr uint32_t BAUD = 115200;
 

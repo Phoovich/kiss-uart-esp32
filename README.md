@@ -14,16 +14,21 @@ talk over UART2, and every message is wrapped in KISS framing
 | --- | --- |
 | `lib/kiss/` | KISS encoder, byte-at-a-time decoder, number/string helpers, Phase 2 rules. Plain C++, no Arduino. |
 | `test/test_kiss/` | Unity tests for `lib/kiss`, run on the laptop |
-| `src/main.cpp` | Firmware: console on `Serial` (USB), link on `Serial2` |
+| `src/main.cpp` | Firmware: console on `Serial` (USB), link on `Serial2` (RX=GPIO4, TX=GPIO17) |
+| `docs/why-gpio4.md` | Why RX2 is on GPIO4 instead of GPIO16 |
 | `platformio.ini` | envs `a`, `b` (ESP32) and `native` (tests) |
 
 ## Wiring
 
 | Board A | Board B |
 | --- | --- |
-| GPIO17 (TX2) | GPIO16 (RX2) |
-| GPIO16 (RX2) | GPIO17 (TX2) |
+| GPIO17 (TX2) | GPIO4 (RX2) |
+| GPIO4 (RX2) | GPIO17 (TX2) |
 | GND | GND |
+
+RX2 is remapped from the usual GPIO16 to GPIO4 on both boards, because
+GPIO16 on one of our boards reads stuck low. See
+[docs/why-gpio4.md](docs/why-gpio4.md).
 
 Both boards plug into the same computer over USB for power and console.
 

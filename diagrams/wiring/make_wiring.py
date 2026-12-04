@@ -5,8 +5,8 @@ PNG: render with any SVG renderer (render_png.js uses Playwright/Chromium)."""
 
 # ---------------- CONFIG ----------------
 WIRE = {  # name: (color, label)
-    "AB":  ("#f59e0b", "Yellow"),   # A TX2 (GPIO17) -> B RX2 (GPIO16)
-    "BA":  ("#16a34a", "Green"),    # B TX2 (GPIO17) -> A RX2 (GPIO16)
+    "AB":  ("#f59e0b", "Yellow"),   # A TX2 (GPIO17) -> B RX2 (GPIO4)
+    "BA":  ("#16a34a", "Green"),    # B TX2 (GPIO17) -> A RX2 (GPIO4)
     "GND": ("#111827", "Black"),    # GND - GND
 }
 USB_LABEL = "Micro-USB (data cable)"
@@ -104,10 +104,10 @@ a(f'<text x="60" y="104" font-family="{FONT}" font-size="18" fill="#475569">{BAU
 
 XA, YA = 330, 330
 XB = XA + W + 380
-YB = YA + (2 * P0 + 21 * PITCH - H)   # aligns A GPIO17 with B GPIO16 (straight wires)
+YB = YA + (2 * P0 + 22 * PITCH - H)   # aligns A GPIO17 with B GPIO4 (straight wires)
 
-used_A = {("R", 10): WIRE["AB"][0], ("R", 11): WIRE["BA"][0], ("R", 6): "#475569"}
-used_B = {("R", 10): WIRE["BA"][0], ("R", 11): WIRE["AB"][0], ("R", 6): "#475569"}
+used_A = {("R", 10): WIRE["AB"][0], ("R", 12): WIRE["BA"][0], ("R", 6): "#475569"}
+used_B = {("R", 10): WIRE["BA"][0], ("R", 12): WIRE["AB"][0], ("R", 6): "#475569"}
 
 # wires are drawn after boards so they sit on top; compute pins first
 pinA, usbA = board(XA, YA, False, "A", used_A)
@@ -125,8 +125,8 @@ def wire(pts, color, arrows=()):
 gA, gB = pinA("R", 6), pinB("R", 6)
 gx = XA + W + 40
 wire([gA, (gx, gA[1]), (gx, gB[1]), gB], WIRE["GND"][0])
-a1, b1 = pinA("R", 10), pinB("R", 11)
-a2, b2 = pinA("R", 11), pinB("R", 10)
+a1, b1 = pinA("R", 10), pinB("R", 12)
+a2, b2 = pinA("R", 12), pinB("R", 10)
 midx = XA + W + 250
 wire([a1, b1], WIRE["AB"][0], arrows=[(midx, a1[1], 1), (midx - 70, a1[1], 1)])
 wire([b2, a2], WIRE["BA"][0], arrows=[(midx, a2[1], -1), (midx - 70, a2[1], -1)])
@@ -137,8 +137,8 @@ def tag(x, y, text, color, fg="#ffffff"):
     a(f'<rect x="{x - w/2:.1f}" y="{y-13}" width="{w:.1f}" height="24" rx="12" fill="{color}"/>')
     a(f'<text x="{x}" y="{y+4}" font-family="{FONT}" font-size="13" font-weight="700" fill="{fg}" text-anchor="middle">{text}</text>')
 gapc = (XA + W + XB) / 2 - (50 if LA else 0)
-tag(gapc + 40, a1[1] - 34, "A TX2 (GPIO17) → B RX2 (GPIO16)", WIRE["AB"][0], "#111827")
-tag(gapc + 40, a2[1] + 36, "B TX2 (GPIO17) → A RX2 (GPIO16)", WIRE["BA"][0])
+tag(gapc + 40, a1[1] - 34, "A TX2 (GPIO17) → B RX2 (GPIO4)", WIRE["AB"][0], "#111827")
+tag(gapc + 40, a2[1] + 36, "B TX2 (GPIO17) → A RX2 (GPIO4)", WIRE["BA"][0])
 tag((gx + XB) / 2, gB[1] + 30, "GND ─ GND", WIRE["GND"][0])
 
 # USB cables + one computer with two USB ports
@@ -207,8 +207,8 @@ for i, (t, c) in enumerate(notes):
 # connection table (bottom right)
 tx, ty = XB - 60, 165
 rows = [("#", "Wire", "Board A pin", "Board B pin", "Signal"),
-        ("1", WIRE["AB"], "GPIO17 (TX2)", "GPIO16 (RX2)", "A → B data"),
-        ("2", WIRE["BA"], "GPIO16 (RX2)", "GPIO17 (TX2)", "B → A data"),
+        ("1", WIRE["AB"], "GPIO17 (TX2)", "GPIO4 (RX2)", "A → B data"),
+        ("2", WIRE["BA"], "GPIO4 (RX2)", "GPIO17 (TX2)", "B → A data"),
         ("3", WIRE["GND"], "GND", "GND", "common reference")]
 cols = [0, 34, 140, 280, 420]
 a(f'<rect x="{tx-12}" y="{ty-26}" width="590" height="{len(rows)*30+12}" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>')
