@@ -213,6 +213,15 @@ table { font-size: 28px; }
 .legend { display: flex; gap: 36px; align-items: center; }
 .legend .key { display: flex; gap: 12px; align-items: center; }
 .legend .sw { width: 32px; height: 32px; border-radius: 6px; box-sizing: border-box; flex-shrink: 0; }
+.steps { flex: 1; display: flex; flex-direction: column; }
+.srow { display: flex; align-items: center; gap: 16px; padding: 8px 0; border-bottom: 1px solid #D9D2C1; }
+.srow.shead p { font-weight: 600; font-size: 24px; color: var(--soft); }
+.srow .c1 { width: 130px; font-size: 26px; flex-shrink: 0; }
+.srow .c2 { width: 70px; font-size: 30px; text-align: center; flex-shrink: 0; }
+.srow .c3 { width: 400px; font-size: 30px; flex-shrink: 0; white-space: nowrap; }
+.srow .c4 { flex: 1; font-size: 24px; color: var(--soft); }
+.key2 { display: flex; gap: 14px; align-items: center; }
+.key2 .sw { width: 28px; height: 28px; border-radius: 6px; flex-shrink: 0; }
 
 
 html,body{margin:0;background:#0b141d;}
@@ -259,7 +268,7 @@ th{font-weight:600;}
 <div class="card rise" style="--i:0;"><p class="tag">ระบบจริงที่ต่อสาย</p><p class="body">ESP32-WROOM-32D สองบอร์ด ต่อกันด้วยสายจัมเปอร์ 3 เส้น: TX↔RX ไขว้กัน + GND ร่วม</p></div>
 <div class="card rise" style="--i:1;"><p class="tag">Input</p><p class="body">พิมพ์ข้อความหรือตัวเลขใน console (USB) และ byte ที่วิ่งเข้าขา RX2 จากอีกบอร์ด</p></div>
 <div class="card rise" style="--i:2;"><p class="tag">Output</p><p class="body">frame KISS ออกทางขา TX2 และผลที่ถอดได้แสดงบนหน้าจอ console ของอีกฝั่ง</p></div>
-<div class="card rise" style="--i:3;"><p class="tag">Interrupt</p><p class="body">พอ byte จากอีกบอร์ดเข้าขา RX ฮาร์ดแวร์ UART จะยิง interrupt เอง แล้วเรียก <span class="mono">on_link_rx()</span> ให้ถอด frame ทันที โดย <span class="mono">loop()</span> ไม่ต้องคอยถาม (หน้า 8)</p></div>
+<div class="card rise" style="--i:3;"><p class="tag">Interrupt</p><p class="body">พอ byte จากอีกบอร์ดเข้าขา RX ฮาร์ดแวร์ UART จะยิง interrupt เอง แล้วเรียก <span class="mono">on_link_rx()</span> ให้ถอด frame ทันที โดย <span class="mono">loop()</span> ไม่ต้องคอยถาม (หน้า 9)</p></div>
 </div>
 <div class="row">
 <p style="flex:1;"><b>Phase 1:</b> ข้อความและตัวเลขจาก A ไป B และกลับ ครบทุก byte</p>
@@ -339,31 +348,59 @@ th{font-weight:600;}
 
 </section>
 
-<section class="slide" id="crc">
+<section class="slide" id="crc" style="gap:28px;">
 <div class="head">
-<p class="eyebrow">CRC-16/CCITT-FALSE</p>
-<h2>ตัวอย่างคำนวณ CRC ของสตริง “a”</h2>
+<p class="eyebrow">CRC-16/CCITT-FALSE · ตัวอย่างสตริง “a” (1/2)</p>
+<h2>byte แรก: type 00</h2>
 </div>
 <div class="row" style="gap:48px; align-items:flex-start;">
-<div class="col" style="width:760px; gap:20px;">
-<p class="code" style="font-size:24px;">crc = 0xFFFF  // init<br>for b in [type, payload…]:  // 00 61<br>&#160;&#160;crc ^= b &lt;&lt; 8<br>&#160;&#160;ทำ 8 รอบ:<br>&#160;&#160;&#160;&#160;MSB=1 → crc = (crc&lt;&lt;1) ^ 0x1021<br>&#160;&#160;&#160;&#160;MSB=0 → crc = crc&lt;&lt;1</p>
-<p style="font-size:30px;">ผลลัพธ์ <b class="mono">0x6188</b> → ต่อท้ายแบบ big-endian เป็น <span class="mono"><b>61 88</b></span> ก่อน stuffing<br>frame: <span class="mono">C0 00 61 61 88 C0</span></p>
+<div class="col" style="width:620px; gap:24px;">
+<p class="code" style="font-size:24px;">crc = 0xFFFF  // init<br>for b in [00, 61]:<br>&#160;&#160;crc ^= b &lt;&lt; 8<br>&#160;&#160;ทำ 8 รอบ:<br>&#160;&#160;&#160;&#160;MSB=1 → (crc&lt;&lt;1) ^ 0x1021<br>&#160;&#160;&#160;&#160;MSB=0 → crc&lt;&lt;1</p>
+<div class="col" style="gap:14px;"><div class="key2"><div class="sw" style="background:#2F6FA8;"></div><p style="font-size:26px;">byte ข้อมูลที่ XOR เข้าครึ่งบน</p></div><div class="key2"><div class="sw" style="background:#E07A1F;"></div><p style="font-size:26px;">MSB = bit ซ้ายสุดที่จะหลุดตอนเลื่อน</p></div><div class="key2"><div class="sw" style="background:#1F8A4C;"></div><p style="font-size:26px;">bit ที่ถูก XOR 1021 พลิก (bit 12, 5, 0)</p></div></div>
+<p style="font-size:28px;">ทุกครั้งที่เลื่อนซ้าย bit ซ้ายสุดหลุดออก ถ้า bit นั้นเป็น 1 ให้ “หักตัวหาร” ด้วย XOR 1021 เหมือนการหารยาว<br>จบ byte แรกได้ <b class="mono">E1F0</b></p>
+</div>
+<div class="steps">
+<div class="srow shead"><p class="c1">ขั้น</p><p class="c2">MSB</p><p class="c3">ค่า CRC (ฐานสอง)</p><p class="c4">ทำอะไร</p></div>
+<div class="srow"><p class="c1">XOR เข้า</p><p class="c2 mono"></p><p class="c3 mono"><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span>&#160;<span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>1</b></span>&#160;1111&#160;1111</p><p class="c4">XOR byte 00 เข้าครึ่งบน</p></div>
+<div class="srow"><p class="c1">รอบ 1</p><p class="c2 mono"><span style="color:#E07A1F;"><b>1</b></span></p><p class="c3 mono">111<span style="color:#1F8A4C;"><b>0</b></span>&#160;1111&#160;11<span style="color:#1F8A4C;"><b>0</b></span>1&#160;111<span style="color:#1F8A4C;"><b>1</b></span></p><p class="c4">เลื่อน + XOR 1021</p></div>
+<div class="srow"><p class="c1">รอบ 2</p><p class="c2 mono"><span style="color:#E07A1F;"><b>1</b></span></p><p class="c3 mono">110<span style="color:#1F8A4C;"><b>0</b></span>&#160;1111&#160;10<span style="color:#1F8A4C;"><b>0</b></span>1&#160;111<span style="color:#1F8A4C;"><b>1</b></span></p><p class="c4">เลื่อน + XOR 1021</p></div>
+<div class="srow"><p class="c1">รอบ 3</p><p class="c2 mono"><span style="color:#E07A1F;"><b>1</b></span></p><p class="c3 mono">100<span style="color:#1F8A4C;"><b>0</b></span>&#160;1111&#160;00<span style="color:#1F8A4C;"><b>0</b></span>1&#160;111<span style="color:#1F8A4C;"><b>1</b></span></p><p class="c4">เลื่อน + XOR 1021</p></div>
+<div class="srow"><p class="c1">รอบ 4</p><p class="c2 mono"><span style="color:#E07A1F;"><b>1</b></span></p><p class="c3 mono">000<span style="color:#1F8A4C;"><b>0</b></span>&#160;1110&#160;00<span style="color:#1F8A4C;"><b>0</b></span>1&#160;111<span style="color:#1F8A4C;"><b>1</b></span></p><p class="c4">เลื่อน + XOR 1021</p></div>
+<div class="srow"><p class="c1">รอบ 5</p><p class="c2 mono">0</p><p class="c3 mono">0001&#160;1100&#160;0011&#160;1110</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 6</p><p class="c2 mono">0</p><p class="c3 mono">0011&#160;1000&#160;0111&#160;1100</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 7</p><p class="c2 mono">0</p><p class="c3 mono">0111&#160;0000&#160;1111&#160;1000</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 8</p><p class="c2 mono">0</p><p class="c3 mono">1110&#160;0001&#160;1111&#160;0000</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+</div>
+</div>
+<div class="footer"><span>KISS-over-UART · ภูวิศ พึ่งแผ่นดิน</span><span class="pg"></span></div>
+
+</section>
+
+<section class="slide" id="crc2" style="gap:28px;">
+<div class="head">
+<p class="eyebrow">CRC-16/CCITT-FALSE · ตัวอย่างสตริง “a” (2/2)</p>
+<h2>byte ที่สอง: “a” = 61 → ได้ 0x6188</h2>
+</div>
+<div class="row" style="gap:48px; align-items:flex-start;">
+<div class="col" style="width:620px; gap:24px;">
+<p style="font-size:28px;">เริ่มจาก <b class="mono">E1F0</b> ของหน้าก่อน XOR กับ 61 ได้ <b class="mono">80F0</b> แล้วเลื่อนอีก 8 รอบ</p>
+<div class="card"><p class="tag">ผลลัพธ์</p><p class="body">CRC = <b class="mono">0x6188</b> ต่อท้าย frame แบบ big-endian เป็น <span class="mono"><b>61 88</b></span> ก่อน stuffing</p><p class="mono" style="font-size:30px;">C0 00 61 61 88 C0</p></div>
 <div class="card"><p class="tag">ทำไม CRC ไม่ใช่การบวกเลข</p><p class="body" style="font-size:26px;">จับ error 1 bit และ burst ไม่เกิน 16 bit ได้ทุกกรณี (การบวกจับ byte สลับที่ไม่ได้) และ 16 bit ลดโอกาสหลุดจาก 1/256 เหลือ 1/65536 แลกกับ 2 byte</p></div>
 </div>
-<table style="flex:1; font-size:26px;">
-<tr><th style="width:24%;">ขั้น</th><th>byte 00 (type)</th><th>byte 61 (“a”)</th></tr>
-<tr><td>XOR เข้า</td><td>FFFF</td><td>80F0</td></tr>
-<tr><td>รอบ 1</td><td>1 → EFDF</td><td>1 → 11C1</td></tr>
-<tr><td>รอบ 2</td><td>1 → CF9F</td><td>0 → 2382</td></tr>
-<tr><td>รอบ 3</td><td>1 → 8F1F</td><td>0 → 4704</td></tr>
-<tr><td>รอบ 4</td><td>1 → 0E1F</td><td>0 → 8E08</td></tr>
-<tr><td>รอบ 5</td><td>0 → 1C3E</td><td>1 → 0C31</td></tr>
-<tr><td>รอบ 6</td><td>0 → 387C</td><td>0 → 1862</td></tr>
-<tr><td>รอบ 7</td><td>0 → 70F8</td><td>0 → 30C4</td></tr>
-<tr><td>รอบ 8</td><td>0 → E1F0</td><td>0 → <b>6188</b></td></tr>
-</table>
+<div class="steps">
+<div class="srow shead"><p class="c1">ขั้น</p><p class="c2">MSB</p><p class="c3">ค่า CRC (ฐานสอง)</p><p class="c4">ทำอะไร</p></div>
+<div class="srow"><p class="c1">XOR เข้า</p><p class="c2 mono"></p><p class="c3 mono"><span style="color:#2F6FA8;"><b>1</b></span><span style="color:#2F6FA8;"><b>0</b></span><span style="color:#2F6FA8;"><b>0</b></span><span style="color:#2F6FA8;"><b>0</b></span>&#160;<span style="color:#2F6FA8;"><b>0</b></span><span style="color:#2F6FA8;"><b>0</b></span><span style="color:#2F6FA8;"><b>0</b></span><span style="color:#2F6FA8;"><b>0</b></span>&#160;1111&#160;0000</p><p class="c4">XOR byte 61 เข้าครึ่งบน</p></div>
+<div class="srow"><p class="c1">รอบ 1</p><p class="c2 mono"><span style="color:#E07A1F;"><b>1</b></span></p><p class="c3 mono">000<span style="color:#1F8A4C;"><b>1</b></span>&#160;0001&#160;11<span style="color:#1F8A4C;"><b>0</b></span>0&#160;000<span style="color:#1F8A4C;"><b>1</b></span></p><p class="c4">เลื่อน + XOR 1021</p></div>
+<div class="srow"><p class="c1">รอบ 2</p><p class="c2 mono">0</p><p class="c3 mono">0010&#160;0011&#160;1000&#160;0010</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 3</p><p class="c2 mono">0</p><p class="c3 mono">0100&#160;0111&#160;0000&#160;0100</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 4</p><p class="c2 mono">0</p><p class="c3 mono">1000&#160;1110&#160;0000&#160;1000</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 5</p><p class="c2 mono"><span style="color:#E07A1F;"><b>1</b></span></p><p class="c3 mono">000<span style="color:#1F8A4C;"><b>0</b></span>&#160;1100&#160;00<span style="color:#1F8A4C;"><b>1</b></span>1&#160;000<span style="color:#1F8A4C;"><b>1</b></span></p><p class="c4">เลื่อน + XOR 1021</p></div>
+<div class="srow"><p class="c1">รอบ 6</p><p class="c2 mono">0</p><p class="c3 mono">0001&#160;1000&#160;0110&#160;0010</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 7</p><p class="c2 mono">0</p><p class="c3 mono">0011&#160;0000&#160;1100&#160;0100</p><p class="c4">เลื่อนอย่างเดียว</p></div>
+<div class="srow"><p class="c1">รอบ 8</p><p class="c2 mono">0</p><p class="c3 mono">0110&#160;0001&#160;1000&#160;1000</p><p class="c4">เลื่อนอย่างเดียว</p></div>
 </div>
-<div class="footer"><span>KISS-over-UART · ภูวิศ พึ่งแผ่นดิน · ตาราง: MSB ก่อนเลื่อน → ค่า CRC (hex)</span><span class="pg"></span></div>
+</div>
+<div class="footer"><span>KISS-over-UART · ภูวิศ พึ่งแผ่นดิน</span><span class="pg"></span></div>
 
 </section>
 
