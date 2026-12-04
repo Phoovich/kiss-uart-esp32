@@ -1,9 +1,9 @@
 flowchart LR
-  PCA["PC A<br/>pio device monitor"] ---|"USB (UART0)"| A["ESP32-DevKitC A<br/>WROOM-32D"]
-  A -->|"TX2 GPIO17 → RX2 GPIO16"| B["ESP32-DevKitC B<br/>WROOM-32D"]
-  B -->|"TX2 GPIO17 → RX2 GPIO16"| A
+  PCA["Mac · USB port 1<br/>console A"] ---|"USB (UART0)"| A["ESP32-DevKitC A<br/>WROOM-32D"]
+  A -->|"TX2 GPIO17 → RX2 GPIO4"| B["ESP32-DevKitC B<br/>WROOM-32D"]
+  B -->|"TX2 GPIO17 → RX2 GPIO4"| A
   A ---|"GND ─ GND"| B
-  B ---|"USB (UART0)"| PCB["PC B<br/>pio device monitor"]
+  B ---|"USB (UART0)"| PCB["Mac · USB port 2<br/>console B"]
   classDef pc fill:#e5e7eb,stroke:#374151
   classDef esp fill:#dbeafe,stroke:#1e40af
   class PCA,PCB pc

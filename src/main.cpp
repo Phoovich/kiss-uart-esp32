@@ -187,7 +187,10 @@ void on_frame() {
   }
 }
 
-void poll_link() {
+// Serial2 receive callback. The UART interrupt (RX FIFO full or RX timeout)
+// moves bytes into the driver's ring buffer and wakes the driver's event task,
+// which calls this function. It runs in that task, not in loop().
+void on_link_rx() {
   while (Serial2.available() > 0) {
     switch (decoder.feed(static_cast<uint8_t>(Serial2.read()))) {
       case kiss::Event::Frame:
@@ -208,6 +211,7 @@ void poll_link() {
 void setup() {
   Serial.begin(BAUD);
   Serial2.begin(BAUD, SERIAL_8N1, LINK_RX, LINK_TX);
+  Serial2.onReceive(on_link_rx);
   delay(200);
   Serial.printf("\nKISS-over-UART board %s ready (UART2 RX=%d TX=%d, %u 8N1)\n",
                 BOARD_NAME, LINK_RX, LINK_TX, static_cast<unsigned>(BAUD));
@@ -216,5 +220,4 @@ void setup() {
 
 void loop() {
   poll_console();
-  poll_link();
 }
